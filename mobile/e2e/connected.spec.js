@@ -88,7 +88,7 @@ async function geminiRoute(route) {
   if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
   calls.gemini++;
   if (req.headers()["x-goog-api-key"] !== KEY) return json(route, { error: { code: 400, message: "API key not valid. Please pass a valid API key." } }, 400);
-  if (req.method() === "GET") return json(route, { name: "models/test" });
+  if (req.method() === "GET") return json(route, { models: [{ name: "models/test" }] });
   const body = JSON.parse(req.postData());
   calls.generate.push({ url: req.url(), prompt: body.contents[0].parts[0].text, body });
   return json(route, { candidates: [{ content: { parts: [{ text: JSON.stringify(RECIPE) }] } }] });
@@ -158,7 +158,7 @@ test("recette IA : Gemini appelé en direct avec le stock local, manquants calcu
   await page.getByTestId("ai-generate").click();
   await expect(page.getByTestId("ai-result")).toContainText("Kéfir citron (test)");
   expect(calls.generate).toHaveLength(1);
-  expect(calls.generate[0].url).toContain("/v1beta/models/gemini-3-flash-preview:generateContent");
+  expect(calls.generate[0].url).toContain("/v1beta/models/gemini-3.6-flash:generateContent");
   expect(calls.generate[0].prompt).toContain("Génère une recette de");
   expect(calls.generate[0].prompt).toContain("- Sucre de canne : 50 g");
   expect(calls.generate[0].prompt).not.toContain("undefined");

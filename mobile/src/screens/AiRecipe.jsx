@@ -22,6 +22,7 @@ import { saveRecipe } from "../data/recipes.js";
 import { addShoppingRows } from "../data/shopping.js";
 import { listStock, listAliases } from "../data/stock.js";
 import { generateRecipe, hasGeminiKey } from "../platform/gemini.js";
+import { recordError } from "../platform/diagnostics.js";
 import { isOnline } from "../data/cloudBackups.js";
 import { aiErrorText } from "../components/CloudSection.jsx";
 import { useT } from "@/lib/i18n/useT";
@@ -113,6 +114,7 @@ export default function AiRecipe() {
       const { recipe } = await generateRecipe(payload);
       setResult(recipe);
     } catch (err) {
+      recordError("ai", err);
       setError(err?.code === "empty_stock" ? t("ai.emptyStock") : aiErrorText(t, err?.code) || t("ai.error"));
     }
     setBusy(false);

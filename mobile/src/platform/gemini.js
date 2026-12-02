@@ -9,10 +9,10 @@ import { buildRecipePrompt, buildSystem, normalizeRecipe, parseRecipeRequest } f
 const KEY = "fermpal.gemini.key";
 export const GEMINI_HOST = "https://generativelanguage.googleapis.com";
 export const KEY_PAGE = "https://aistudio.google.com/apikey";
-// Mêmes modèles que le site (lib/llm.js) : le second si le premier est indisponible.
+// Modèles stables (déc. 2026) : le second si le premier est indisponible ou saturé.
 export const MODELS = [
-  { name: "gemini-3-flash-preview", timeoutMs: 45_000 },
-  { name: "gemini-3.1-flash-lite", timeoutMs: 30_000 },
+  { name: "gemini-3.6-flash", timeoutMs: 45_000 },
+  { name: "gemini-3.5-flash-lite", timeoutMs: 30_000 },
 ];
 
 export function geminiKey() {
@@ -39,7 +39,7 @@ export function geminiBody({ system, prompt, schema }) {
   return {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: { responseMimeType: "application/json", responseSchema: schema, maxOutputTokens: 4096, temperature: 0.7 },
+    generationConfig: { responseMimeType: "application/json", responseSchema: schema, maxOutputTokens: 8192, temperature: 0.7 },
   };
 }
 
@@ -54,28 +54,32 @@ async function call({ name, timeoutMs }, key, body, fetchImpl) {
     });
   } catch (e) {
     // Délai dépassé : le modèle suivant est essayé ; pas de réseau : on s'arrête.
-    throw e?.name === "TimeoutError" ? fail("ai_failed", { status: 504 }) : fail("network");
+    throw e?.name === "TimeoutError" || e?.name === "AbortError" ? fail("ai_failed", { status: 504 }) : fail("network");
   }
   const data = await res.json().catch(() => ({}));
   if (res.status === 400 && /api key/i.test(data?.error?.message || "")) throw fail("bad_key");
   if (res.status === 401 || res.status === 403) throw fail("bad_key");
   if (res.status === 429) throw fail("quota_exceeded");
   if (!res.ok) throw fail("ai_failed", { status: res.status });
-  const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+  const candidate = data.candidates?.[0];
+  const text = (candidate?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
   try {
     return JSON.parse(text);
   } catch {
-    throw fail("ai_failed", { status: 502 });
+    throw fail("ai_failed", { status: 502, ...(candidate?.finishReason ? { finishReason: candidate.finishReason } : {}) });
   }
 }
 
-// Vérifie une clé sans rien consommer (fiche du modèle) ; lève bad_key, network ou ai_failed.
+// Vérifie une clé sans rien consommer (liste des modèles) ; lève bad_key, network ou ai_failed.
 export async function checkGeminiKey(key, { fetchImpl = globalThis.fetch } = {}) {
   let res;
   try {
-    res = await fetchImpl(`${GEMINI_HOST}/v1beta/models/${MODELS[0].name}`, { headers: { "x-goog-api-key": String(key || "").trim() } });
-  } catch {
-    throw fail("network");
+    res = await fetchImpl(`${GEMINI_HOST}/v1beta/models?pageSize=1`, {
+      headers: { "x-goog-api-key": String(key || "").trim() },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (e) {
+    throw e?.name === "TimeoutError" || e?.name === "AbortError" ? fail("ai_failed", { status: 504 }) : fail("network");
   }
   if (res.ok) return true;
   const data = await res.json().catch(() => ({}));
@@ -103,8 +107,9 @@ export async function generateRecipe(payload, { key = geminiKey(), fetchImpl = g
       const raw = await call(model, key, body, fetchImpl);
       return { recipe: normalizeRecipe(raw, req), model: model.name };
     } catch (e) {
-      // Clé refusée, quota Google ou pas de réseau : inutile d'essayer l'autre modèle.
-      if (e.code && e.code !== "ai_failed") throw e;
+      // Clé refusée ou pas de réseau : inutile d'essayer l'autre modèle.
+      // En revanche, un quota 429 est par modèle sur Gemini → on tente le repli.
+      if (e.code && e.code !== "ai_failed" && e.code !== "quota_exceeded") throw e;
       lastError = e.code ? e : fail("ai_failed");
     }
   }

@@ -56,7 +56,8 @@ function fakeFetch(plan) {
   const impl = async (url, init = {}) => {
     calls.push({ url, init });
     const step = plan[calls.length - 1] ?? plan.at(-1);
-    const body = step.status === 200 ? { candidates: [{ content: { parts: [{ text: JSON.stringify(RAW) }] } }] } : { error: { message: step.message || "erreur" } };
+    const defaultParts = [{ text: JSON.stringify(RAW) }];
+    const body = step.status === 200 ? { candidates: [{ content: { parts: step.parts || defaultParts } }] } : { error: { message: step.message || "erreur" } };
     return { ok: step.status === 200, status: step.status, json: async () => body };
   };
   return { impl, calls };
@@ -70,8 +71,16 @@ test("generateRecipe : sans clé → no_key, aucune requête", async () => {
   assert.equal(f.calls.length, 0);
 });
 
-test("generateRecipe : appelle Gemini avec la clé en en-tête, le stock local dans le prompt, et nettoie la réponse", async () => {
-  const f = fakeFetch([{ status: 200 }]);
+test("generateRecipe : appelle Gemini avec la clé en en-tête, le stock local dans le prompt, ignore les pensées et nettoie la réponse", async () => {
+  const f = fakeFetch([
+    {
+      status: 200,
+      parts: [
+        { text: "réflexion interne", thought: true },
+        { text: JSON.stringify(RAW) },
+      ],
+    },
+  ]);
   const { recipe, model } = await generateRecipe(PAYLOAD, { key: "fausse-cle-test", fetchImpl: f.impl });
   assert.equal(f.calls.length, 1);
   assert.equal(model, MODELS[0].name);
@@ -79,29 +88,35 @@ test("generateRecipe : appelle Gemini avec la clé en en-tête, le stock local d
   assert.equal(f.calls[0].init.headers["x-goog-api-key"], "fausse-cle-test");
   const body = JSON.parse(f.calls[0].init.body);
   assert.equal(body.generationConfig.responseMimeType, "application/json");
+  assert.equal(body.generationConfig.maxOutputTokens, 8192);
   assert.match(body.contents[0].parts[0].text, /Sucre de canne : 50 g/);
   assert.equal(recipe.title, "Kéfir citron");
   assert.equal(recipe.ingredients.length, 2);
 });
 
-test("generateRecipe : modèle principal indisponible → repli ; clé refusée ou quota → arrêt immédiat", async () => {
+test("generateRecipe : modèle principal indisponible ou 429 → repli ; deux 429 → quota_exceeded ; clé refusée → arrêt immédiat", async () => {
   const fallback = fakeFetch([{ status: 503 }, { status: 200 }]);
   assert.equal((await generateRecipe(PAYLOAD, { key: "k", fetchImpl: fallback.impl })).model, MODELS[1].name);
+  const quotaFallback = fakeFetch([{ status: 429 }, { status: 200 }]);
+  assert.equal((await generateRecipe(PAYLOAD, { key: "k", fetchImpl: quotaFallback.impl })).model, MODELS[1].name);
+  assert.equal(quotaFallback.calls.length, 2);
+  const quotaBoth = fakeFetch([{ status: 429 }, { status: 429 }]);
+  await assert.rejects(generateRecipe(PAYLOAD, { key: "k", fetchImpl: quotaBoth.impl }), { code: "quota_exceeded" });
+  assert.equal(quotaBoth.calls.length, 2);
   const badKey = fakeFetch([{ status: 400, message: "API key not valid. Please pass a valid API key." }]);
   await assert.rejects(generateRecipe(PAYLOAD, { key: "k", fetchImpl: badKey.impl }), { code: "bad_key" });
   assert.equal(badKey.calls.length, 1);
-  const quota = fakeFetch([{ status: 429 }]);
-  await assert.rejects(generateRecipe(PAYLOAD, { key: "k", fetchImpl: quota.impl }), { code: "quota_exceeded" });
-  assert.equal(quota.calls.length, 1);
   const surprise = fakeFetch([{ status: 200 }]);
   await assert.rejects(generateRecipe({ surprise: true, context: { stock: [] } }, { key: "k", fetchImpl: surprise.impl }), { code: "empty_stock" });
   assert.equal(surprise.calls.length, 0);
 });
 
-test("checkGeminiKey : fiche du modèle lue sans rien générer", async () => {
+test("checkGeminiKey : liste des modèles lue sans rien générer, avec timeout", async () => {
   const ok = fakeFetch([{ status: 200 }]);
   assert.equal(await checkGeminiKey(" fausse-cle ", { fetchImpl: ok.impl }), true);
   assert.equal(ok.calls[0].init.headers["x-goog-api-key"], "fausse-cle");
+  assert.match(ok.calls[0].url, /\/v1beta\/models\?pageSize=1$/);
+  assert.ok(ok.calls[0].init.signal instanceof AbortSignal);
   assert.doesNotMatch(ok.calls[0].url, /generateContent/);
   await assert.rejects(checkGeminiKey("x", { fetchImpl: fakeFetch([{ status: 403 }]).impl }), { code: "bad_key" });
 });
