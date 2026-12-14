@@ -41,6 +41,7 @@ export function MobileMenu() {
     ["/app/recipes", "📖", t("common.recipes")],
     ["/app/batches", "🧪", t("common.batches")],
     ["/app/shopping", "🛒", t("nav.shopping")],
+    ["/app/chat", "💬", t("chat.title")],
     ["/app/settings", "⚙️", t("common.settings")],
   ];
 

@@ -66,8 +66,8 @@ export default function RecipesList() {
       title={t("common.recipes")}
       actions={
         <>
-          <Link href="/app/recipes/ai" style={btnS} title={t("recipes.aiRecipe")} data-testid="recipes-ai">
-            ✨
+          <Link href="/app/chat" style={btnS} title={t("chat.title")} data-testid="recipes-ai">
+            💬
           </Link>
           <Link href="/app/recipes/new" style={btnP}>
             {t("recipes.new")}

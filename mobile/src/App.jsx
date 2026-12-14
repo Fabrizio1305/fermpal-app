@@ -22,7 +22,8 @@ import BatchesList from "./screens/BatchesList.jsx";
 import BatchDetail from "./screens/BatchDetail.jsx";
 import ImportBeerXml from "./screens/ImportBeerXml.jsx";
 import ImportBrewfather from "./screens/ImportBrewfather.jsx";
-import AiRecipe from "./screens/AiRecipe.jsx";
+import ChatListScreen from "./screens/ChatListScreen.jsx";
+import ChatThreadScreen from "./screens/ChatThreadScreen.jsx";
 import { platformName } from "./db/openDatabase.js";
 import { autoBackupIfDue } from "./data/cloudBackups.js";
 
@@ -64,7 +65,9 @@ const ROUTES = [
   ["/app/recipes", RecipesList],
   ["/app/recipes/import", ImportBeerXml],
   ["/app/recipes/import-brewfather", ImportBrewfather],
-  ["/app/recipes/ai", AiRecipe],
+  ["/app/recipes/ai", ChatListScreen],
+  ["/app/chat", ChatListScreen],
+  ["/app/chat/:id", ChatThreadScreen],
   ["/app/recipes/:id", RecipeEdit],
   ["/app/stock", StockScreen],
   ["/app/shopping", ShoppingScreen],

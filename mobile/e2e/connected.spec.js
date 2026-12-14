@@ -14,19 +14,42 @@ const GEMINI = "https://generativelanguage.googleapis.com";
 const TOKEN = "tok-test";
 const KEY = "fausse-cle-gemini-0123456789";
 
-// Recette renvoyée par « Gemini » : le sucre existe en stock (50 g pour 100 g →
-// il en manque 50), les grains sont un starter, le citron est absent.
-const RECIPE = {
-  title: "Kéfir citron (test)",
-  instructions: "Dissoudre le sucre, ajouter les grains, couvrir. Filtrer après la F1, ajouter le citron, embouteiller.",
-  phases: [
-    { name: "F1", duration_value: 2, duration_unit: "jours", temperature_target: 22, notes: "Couvrir le bocal" },
-    { name: "F2", duration_value: 1, duration_unit: "jours", temperature_target: 22, notes: null },
-  ],
-  ingredients: [
-    { phase_index: 0, category: "sucre", name: "Sucre de canne", amount: 100, unit: "g", is_starter: false },
-    { phase_index: 0, category: "levure", name: "Grains de kéfir", amount: 60, unit: "g", is_starter: true },
-    { phase_index: 1, category: "fruit", name: "Citron", amount: 1, unit: "pcs", is_starter: false },
+// Réponse du chatbot simulé : propose une recette issue d'un PDF adapté,
+// des courses et un fait à mémoriser.
+const CHAT_REPLY = {
+  reply: "Voici ta recette **Kéfir-bière citron** adaptée du PDF.",
+  thread_title: "Kéfir-bière citron",
+  actions: [
+    {
+      type: "save_recipe",
+      title: "Kéfir citron (test)",
+      recipe_type: "kefir_eau",
+      batch_size_ref: 2,
+      instructions: "Dissoudre le sucre, ajouter les grains, couvrir. Filtrer après la F1, ajouter le citron, embouteiller.",
+      tags: ["sans-alcool"],
+      phases: [
+        { name: "F1", duration_value: 2, duration_unit: "jours", temperature_target: 22, notes: "Couvrir le bocal" },
+        { name: "F2", duration_value: 1, duration_unit: "jours", temperature_target: 22, notes: null },
+      ],
+      ingredients: [
+        { phase_index: 0, category: "sucre", name: "Sucre de canne", amount: 100, unit: "g", is_starter: false },
+        { phase_index: 0, category: "levure", name: "Grains de kéfir", amount: 60, unit: "g", is_starter: true },
+        { phase_index: 1, category: "fruit", name: "Citron", amount: 1, unit: "pcs", is_starter: false },
+      ],
+    },
+    {
+      type: "add_shopping",
+      recipe_title: "Kéfir citron (test)",
+      items: [
+        { name: "Citron", amount: 1, unit: "pcs", category: "fruit" },
+        { name: "Sucre de canne", amount: 50, unit: "g", category: "sucre" },
+      ],
+    },
+    {
+      type: "remember",
+      fact: "Objectif bières < 0,5 % ABV",
+      category: "objectif",
+    },
   ],
 };
 
@@ -90,8 +113,8 @@ async function geminiRoute(route) {
   if (req.headers()["x-goog-api-key"] !== KEY) return json(route, { error: { code: 400, message: "API key not valid. Please pass a valid API key." } }, 400);
   if (req.method() === "GET") return json(route, { models: [{ name: "models/test" }] });
   const body = JSON.parse(req.postData());
-  calls.generate.push({ url: req.url(), prompt: body.contents[0].parts[0].text, body });
-  return json(route, { candidates: [{ content: { parts: [{ text: JSON.stringify(RECIPE) }] } }] });
+  calls.generate.push({ url: req.url(), body });
+  return json(route, { candidates: [{ content: { parts: [{ text: JSON.stringify(CHAT_REPLY) }] } }] });
 }
 
 test.beforeAll(async ({ browser, baseURL }) => {
@@ -125,7 +148,7 @@ test("sans clé ni kDrive : formulaires visibles, écran IA fermé, aucune requ�
   await expect(page.getByTestId("cloud-backup-now")).toHaveCount(0);
   await page.goto(`${base}/#/app/recipes`);
   await page.getByTestId("recipes-ai").click();
-  await expect(page.getByTestId("ai-gate")).toContainText("Clé Gemini nécessaire");
+  await expect(page.getByTestId("chat-no-key")).toContainText("Clé Gemini nécessaire");
   expect(calls.gemini + calls.kdrive).toBe(0);
 });
 
@@ -145,7 +168,7 @@ test("clé Gemini : une clé refusée n'est pas gardée ; la bonne est vérifié
   await expect(page.getByTestId("gemini-saved")).toBeVisible();
 });
 
-test("recette IA : Gemini appelé en direct avec le stock local, manquants calculés, import dans le carnet + courses", async () => {
+test("chatbot IA : pièce jointe PDF envoyée à Gemini, réponse Markdown et cartes d'actions validables en 1 tap", async () => {
   await page.goto(`${base}/#/app/stock`);
   await ready();
   await page.getByPlaceholder("Ingrédient", { exact: true }).fill("Sucre de canne");
@@ -153,26 +176,32 @@ test("recette IA : Gemini appelé en direct avec le stock local, manquants calcu
   await page.getByTestId("stock-add").click();
   await expect(page.getByTestId("stock-item")).toHaveCount(1);
 
-  await page.goto(`${base}/#/app/recipes/ai`);
-  await expect(page.getByTestId("ai-generate")).toBeVisible();
-  await page.getByTestId("ai-generate").click();
-  await expect(page.getByTestId("ai-result")).toContainText("Kéfir citron (test)");
+  await page.goto(`${base}/#/app/chat`);
+  await page.getByTestId("chat-new-btn").click();
+  await expect(page.getByTestId("chat-input")).toBeVisible();
+
+  await page.getByTestId("chat-file-input").setInputFiles({
+    name: "recette-brewfather.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%fake\n"),
+  });
+  await expect(page.getByTestId("chat-pending-file")).toContainText("recette-brewfather.pdf");
+  await page.getByTestId("chat-input").fill("Adapte cette recette en kéfir-bière sans alcool");
+  await page.getByTestId("chat-send").click();
+
+  await expect(page.getByTestId("chat-msg-assistant")).toContainText("Kéfir-bière citron");
   expect(calls.generate).toHaveLength(1);
   expect(calls.generate[0].url).toContain("/v1beta/models/gemini-3.6-flash:generateContent");
-  expect(calls.generate[0].prompt).toContain("Génère une recette de");
-  expect(calls.generate[0].prompt).toContain("- Sucre de canne : 50 g");
-  expect(calls.generate[0].prompt).not.toContain("undefined");
-  expect(calls.generate[0].body.generationConfig.responseMimeType).toBe("application/json");
-  // 50 g en stock pour 100 g demandés → « il en manque 50 g » ; citron absent → manquant ; grains = starter.
-  await expect(page.getByTestId("ai-result")).toContainText("il en manque 50 g");
-  await expect(page.getByTestId("ai-result")).toContainText("manquant");
-  await expect(page.getByTestId("ai-import-shopping")).toContainText("2 manquants");
+  expect(calls.generate[0].body.systemInstruction.parts[0].text).toContain("Sucre de canne : 50 g");
+  expect(calls.generate[0].body.contents[0].parts[0].inlineData.mimeType).toBe("application/pdf");
 
-  await page.getByTestId("ai-import-shopping").click();
-  // Le toast arrive APRÈS l'écriture des courses ; l'URL seule ne suffit pas
-  // (« /app/recipes/ai » ressemble à une fiche recette).
-  await expect(page.getByTestId("toast")).toContainText("Recette importée dans ton carnet.");
-  await expect(page).toHaveURL(/#\/app\/recipes\/(?!ai$)[a-z0-9-]+$/);
+  // 3 cartes d'actions proposées : recette, courses, mémoire.
+  await expect(page.getByTestId("chat-action-card")).toHaveCount(3);
+  for (let applied = 1; applied <= 3; applied++) {
+    await page.getByTestId("chat-action-apply").first().click();
+    await expect(page.getByTestId("chat-action-applied")).toHaveCount(applied);
+  }
+
   const recipe = await page.evaluate(() => window.__fermpal.query("select source_type, is_ai_generated, type from recipes where title = 'Kéfir citron (test)'"));
   expect(recipe).toEqual([{ source_type: "ai", is_ai_generated: 1, type: "kefir_eau" }]);
   const shopping = await page.evaluate(() => window.__fermpal.query("select name, amount, unit, source from shopping_list order by name"));
@@ -180,6 +209,8 @@ test("recette IA : Gemini appelé en direct avec le stock local, manquants calcu
     { name: "Citron", amount: 1, unit: "pcs", source: "recipe_ai" },
     { name: "Sucre de canne", amount: 50, unit: "g", source: "recipe_ai" },
   ]);
+  const memory = await page.evaluate(() => window.__fermpal.query("select fact, category from fermentation_memory"));
+  expect(memory).toEqual([{ fact: "Objectif bières < 0,5 % ABV", category: "objectif" }]);
 });
 
 test("kDrive : jeton refusé, puis liaison qui crée Private → FermPal → sauvegardes-app", async () => {
@@ -292,6 +323,6 @@ test("délier le kDrive et retirer la clé : retour aux formulaires, écran IA r
   await page.getByTestId("gemini-remove").click();
   await confirmSheet();
   await expect(page.getByTestId("gemini-key")).toBeVisible();
-  await page.goto(`${base}/#/app/recipes/ai`);
-  await expect(page.getByTestId("ai-gate")).toBeVisible();
+  await page.goto(`${base}/#/app/chat`);
+  await expect(page.getByTestId("chat-no-key")).toBeVisible();
 });

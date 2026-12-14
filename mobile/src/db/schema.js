@@ -6,7 +6,7 @@
 // Chaque entrée de MIGRATIONS est appliquée dans UNE transaction avec son
 // enregistrement dans schema_migrations : soit tout, soit rien.
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const MIGRATIONS = [
   {
@@ -228,6 +228,42 @@ create index recipes_archive_of on recipes(archive_of);
 create index batches_external on batches(external_id);
 `,
   },
+  {
+    // Chatbot IA local : fils de discussion, messages (avec cartes d'actions
+    // validables en 1 tap et nom de pièce jointe PDF/photo) et mémoire globale
+    // durable du brasseur.
+    version: 4,
+    name: "chatbot_ia",
+    sql: `
+create table chat_threads (
+  id text primary key,
+  title text not null,
+  model_tier text,
+  created_at text not null,
+  updated_at text not null
+);
+create index chat_threads_updated on chat_threads(updated_at);
+
+create table chat_messages (
+  id text primary key,
+  thread_id text not null references chat_threads(id) on delete cascade,
+  role text not null,
+  text text not null,
+  attachment_name text,
+  actions text not null default '[]',
+  created_at text not null
+);
+create index chat_messages_thread on chat_messages(thread_id, created_at);
+
+create table fermentation_memory (
+  id text primary key,
+  fact text not null,
+  category text,
+  created_at text not null,
+  updated_at text not null
+);
+`,
+  },
 ];
 
 // Tables de données du carnet, dans l'ordre d'insertion (parents d'abord ;
@@ -247,4 +283,7 @@ export const DATA_TABLES = [
   "shopping_list",
   "stock_movements",
   "stock_operation_requests",
+  "chat_threads",
+  "chat_messages",
+  "fermentation_memory",
 ];

@@ -19,12 +19,29 @@ import { runMigrations } from "../db/migrations.js";
 export const EXPORT_FORMAT = "fermpal-local-export";
 export const EXPORT_FORMAT_VERSION = 1;
 
-// Tables présentes à chaque version de schéma : un paquet v1 ne contient que
-// les recettes, il reste restaurable dans une application v2.
+// Tables présentes à chaque version de schéma : un paquet v1/v2/v3 reste
+// restaurable dans une application v4 (les tables v4 sont créées par la migration).
+const V2_TABLES = [
+  "recipes",
+  "recipe_phases",
+  "recipe_ingredients",
+  "recipe_versions",
+  "ingredients",
+  "ingredient_aliases",
+  "batches",
+  "batch_ingredients",
+  "batch_phase_log",
+  "batch_journal",
+  "shopping_list",
+  "stock_movements",
+  "stock_operation_requests",
+];
+
 const TABLES_BY_SCHEMA = {
   1: ["recipes", "recipe_phases", "recipe_ingredients", "recipe_versions"],
-  2: DATA_TABLES,
-  3: DATA_TABLES,
+  2: V2_TABLES,
+  3: V2_TABLES,
+  4: DATA_TABLES,
 };
 
 export function tablesForSchema(version) {

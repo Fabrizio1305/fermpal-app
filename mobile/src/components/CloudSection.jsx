@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { useToast, useConfirm } from "@/lib/UiContext";
 import { inp, btnP, btnS, card, COLORS } from "@/lib/uiStyles";
 import { platformName } from "../db/openDatabase.js";
-import { KEY_PAGE, checkGeminiKey, geminiKey, setGeminiKey } from "../platform/gemini.js";
+import { CHAT_MODES, KEY_PAGE, checkGeminiKey, geminiChatMode, geminiKey, setGeminiChatMode, setGeminiKey } from "../platform/gemini.js";
 import { forgetKdrive, kdriveConfigured, setupKdrive } from "../platform/kdrive.js";
 import { AUTO_EVENT, KEEP, autoBackupEnabled, deleteCloudBackup, downloadCloudBackup, forgetBackupState, isOnline, lastAutoAttempt, lastBackupInfo, listCloudBackups, setAutoBackupEnabled, uploadBackup } from "../data/cloudBackups.js";
 import { notebookFingerprint } from "../data/exportImport.js";
@@ -31,6 +31,12 @@ function GeminiCard({ run, busy }) {
   const confirm = useConfirm();
   const [saved, setSaved] = useState(geminiKey);
   const [draft, setDraft] = useState("");
+  const [chatMode, setChatModeState] = useState(geminiChatMode);
+
+  const chooseMode = (m) => {
+    setGeminiChatMode(m);
+    setChatModeState(m);
+  };
 
   const wrap = (fn) =>
     run("gemini", async () => {
@@ -69,6 +75,14 @@ function GeminiCard({ run, busy }) {
       {saved ? (
         <>
           <div style={{ ...para, color: COLORS.muted }} data-testid="gemini-saved">{t("gemini.keySaved", { end: saved.slice(-4) })}</div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }} data-testid="gemini-mode-choice">
+            <span style={{ fontSize: 12, color: COLORS.muted }}>{t("gemini.modeLabel")}</span>
+            {CHAT_MODES.map((m) => (
+              <button key={m} type="button" onClick={() => chooseMode(m)} aria-pressed={chatMode === m} style={chatMode === m ? { ...btnP, padding: "5px 10px", fontSize: 12 } : { ...btnS, padding: "5px 10px", fontSize: 12 }}>
+                {t(`gemini.mode.${m}`)}
+              </button>
+            ))}
+          </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button style={btnS} onClick={test} disabled={!!busy} data-testid="gemini-test">{busy === "gemini" ? "…" : t("gemini.test")}</button>
             <button style={btnS} onClick={remove} disabled={!!busy} data-testid="gemini-remove">{t("gemini.remove")}</button>
