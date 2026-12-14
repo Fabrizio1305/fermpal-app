@@ -222,7 +222,7 @@ export default function ChatThreadScreen() {
   const suggestions = [t("chat.suggestStock"), t("chat.suggestLowAbv"), t("chat.suggestPdf")];
 
   return (
-    <MobileShell title={thread?.title || t("chat.title")} back="/app/chat" backLabel={t("chat.title")} bottomPadding={110}>
+    <MobileShell title={thread?.title || t("chat.title")} back="/app/chat" backLabel={t("chat.title")} bottomPadding={165}>
       {!keyReady && (
         <div style={{ ...card, marginBottom: 12, display: "flex", flexDirection: "column", gap: 8 }} data-testid="chat-no-key">
           <div style={{ fontSize: 13, color: COLORS.muted }}>{t("chat.noKey")}</div>
@@ -303,10 +303,10 @@ export default function ChatThreadScreen() {
           position: "fixed",
           left: 0,
           right: 0,
-          bottom: 0,
+          bottom: "calc(58px + env(safe-area-inset-bottom, 0px))",
           background: COLORS.bg,
           borderTop: `1px solid ${COLORS.border}`,
-          padding: "8px 12px calc(8px + env(safe-area-inset-bottom))",
+          padding: "8px 12px",
           zIndex: 50,
         }}
       >

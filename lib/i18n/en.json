@@ -188,6 +188,7 @@
   "chat.memoryPlaceholder": "E.g. target < 0.5% ABV beers, 10 L kettle…",
   "chat.memoryTitle": "Brewer memory",
   "chat.messagesCount": "{count} message(s)",
+  "chat.nav": "AI",
   "chat.new": "New chat",
   "chat.newVersionOf": "New version of \"{title}\"",
   "chat.noKey": "Add your Gemini API key in Settings to chat with the assistant.",

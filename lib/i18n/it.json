@@ -188,6 +188,7 @@
   "chat.memoryPlaceholder": "Es. obiettivo birre < 0,5% ABV, pentola 10 L…",
   "chat.memoryTitle": "Memoria del birraio",
   "chat.messagesCount": "{count} messaggio/i",
+  "chat.nav": "IA",
   "chat.new": "Nuova chat",
   "chat.newVersionOf": "Nuova versione di « {title} »",
   "chat.noKey": "Aggiungi la tua chiave API Gemini in Impostazioni per usare l’assistente.",
